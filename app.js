@@ -10,7 +10,8 @@ const state = {
     modalSelectedDate: null,
     participants: [],
     attendances: [],
-    meetingInfo: { teve_encontro: true, motivo: '' }
+    meetingInfo: { teve_encontro: true, motivo: '' },
+    editingParticipant: null
 };
 
 const loginScreen = document.getElementById('login-screen');
@@ -27,6 +28,21 @@ const modalParticipante = document.getElementById('modal-participante');
 const modalDateSelector = document.getElementById('modal-date-selector');
 const cancelCheckbox = document.getElementById('cancel-checkbox');
 const cancelReason = document.getElementById('cancel-reason');
+
+const photoInput = document.getElementById('photo-input');
+const btnTakePhoto = document.getElementById('btn-take-photo');
+const photoStatus = document.getElementById('photo-status');
+const addBtn = document.getElementById('add-btn');
+
+const modalViewPhoto = document.getElementById('modal-view-photo');
+const viewPhotoName = document.getElementById('view-photo-name');
+const largePhoto = document.getElementById('large-photo');
+const largePhotoPlaceholder = document.getElementById('large-photo-placeholder');
+const updatePhotoInput = document.getElementById('update-photo-input');
+const btnChangePhoto = document.getElementById('btn-change-photo');
+const updatePhotoStatus = document.getElementById('update-photo-status');
+const btnSaveNewPhoto = document.getElementById('btn-save-new-photo');
+const editPhotoGroup = document.getElementById('edit-photo-group');
 
 document.getElementById('login-btn').addEventListener('click', () => {
     if (passwordInput.value === 'crescimentordl2627') {
@@ -53,6 +69,11 @@ document.getElementById('btn-open-encontros').addEventListener('click', () => {
 });
 
 document.getElementById('btn-open-participante').addEventListener('click', () => {
+    document.getElementById('new-participant-name').value = '';
+    photoInput.value = '';
+    photoStatus.classList.add('hidden');
+    addBtn.textContent = 'Cadastrar participante';
+    addBtn.disabled = false;
     modalParticipante.classList.remove('hidden');
 });
 
@@ -60,8 +81,67 @@ document.querySelectorAll('.close-modal-btn').forEach(btn => {
     btn.addEventListener('click', () => {
         modalEncontros.classList.add('hidden');
         modalParticipante.classList.add('hidden');
+        modalViewPhoto.classList.add('hidden');
+        updatePhotoInput.value = '';
+        updatePhotoStatus.classList.add('hidden');
+        btnSaveNewPhoto.classList.add('hidden');
     });
 });
+
+btnTakePhoto.addEventListener('click', () => {
+    photoInput.click();
+});
+
+photoInput.addEventListener('change', () => {
+    if (photoInput.files && photoInput.files[0]) {
+        photoStatus.classList.remove('hidden');
+    } else {
+        photoStatus.classList.add('hidden');
+    }
+});
+
+btnChangePhoto.addEventListener('click', () => {
+    updatePhotoInput.click();
+});
+
+updatePhotoInput.addEventListener('change', () => {
+    if (updatePhotoInput.files && updatePhotoInput.files[0]) {
+        updatePhotoStatus.classList.remove('hidden');
+        btnSaveNewPhoto.classList.remove('hidden');
+    } else {
+        updatePhotoStatus.classList.add('hidden');
+        btnSaveNewPhoto.classList.add('hidden');
+    }
+});
+
+function openPhotoModal(participant) {
+    state.editingParticipant = participant;
+    viewPhotoName.textContent = participant.nome;
+    
+    if (participant.foto_url) {
+        largePhoto.src = participant.foto_url;
+        largePhoto.classList.remove('hidden');
+        largePhotoPlaceholder.classList.add('hidden');
+    } else {
+        largePhotoPlaceholder.textContent = participant.nome.substring(0, 2).toUpperCase();
+        largePhotoPlaceholder.classList.remove('hidden');
+        largePhoto.classList.add('hidden');
+    }
+
+    if (state.isAuthenticated) {
+        editPhotoGroup.classList.remove('hidden');
+    } else {
+        editPhotoGroup.classList.add('hidden');
+    }
+
+    updatePhotoInput.value = '';
+    updatePhotoStatus.classList.add('hidden');
+    btnSaveNewPhoto.classList.add('hidden');
+    btnSaveNewPhoto.disabled = false;
+    btnSaveNewPhoto.textContent = 'Salvar nova foto';
+
+    modalViewPhoto.classList.remove('hidden');
+}
 
 function showApp() {
     loginScreen.classList.add('hidden');
@@ -278,8 +358,26 @@ function renderParticipants() {
         const card = document.createElement('div');
         card.className = `participant-card ${!state.meetingInfo.teve_encontro ? 'disabled-row' : ''}`;
         
+        const infoDiv = document.createElement('div');
+        infoDiv.className = 'participant-info';
+        
+        if (p.foto_url) {
+            const img = document.createElement('img');
+            img.src = p.foto_url;
+            img.className = 'avatar clickable';
+            img.onclick = () => openPhotoModal(p);
+            infoDiv.appendChild(img);
+        } else {
+            const placeholder = document.createElement('div');
+            placeholder.className = 'avatar-placeholder clickable';
+            placeholder.textContent = p.nome.substring(0, 2).toUpperCase();
+            placeholder.onclick = () => openPhotoModal(p);
+            infoDiv.appendChild(placeholder);
+        }
+
         const nameSpan = document.createElement('span');
         nameSpan.textContent = p.nome;
+        infoDiv.appendChild(nameSpan);
         
         const btn = document.createElement('button');
         btn.className = `status-btn ${isPresent ? 'presente' : 'ausente'}`;
@@ -288,7 +386,7 @@ function renderParticipants() {
         
         btn.onclick = () => togglePresence(p.id, isPresent, presence?.id);
 
-        card.appendChild(nameSpan);
+        card.appendChild(infoDiv);
         card.appendChild(btn);
         list.appendChild(card);
     });
@@ -345,21 +443,85 @@ function revertdToggle(originalState) {
     renderParticipants();
 }
 
-document.getElementById('add-btn').addEventListener('click', async () => {
+addBtn.addEventListener('click', async () => {
     const input = document.getElementById('new-participant-name');
     const nome = input.value.trim();
     
     if (!nome) return;
 
+    addBtn.disabled = true;
+    addBtn.textContent = 'Enviando...';
+    let foto_url = null;
+
+    if (photoInput.files && photoInput.files[0]) {
+        const file = photoInput.files[0];
+        const fileExt = file.name.split('.').pop();
+        const fileName = `${Date.now()}.${fileExt}`;
+
+        const { error: uploadError } = await supabaseClient.storage
+            .from('fotos')
+            .upload(fileName, file);
+
+        if (uploadError) {
+            alert('Erro ao fazer upload da imagem.');
+            addBtn.disabled = false;
+            addBtn.textContent = 'Cadastrar participante';
+            return;
+        }
+
+        const { data } = supabaseClient.storage.from('fotos').getPublicUrl(fileName);
+        foto_url = data.publicUrl;
+    }
+
     const { error } = await supabaseClient
         .from('participantes')
-        .insert({ nome });
+        .insert({ nome, foto_url });
 
     if (error) {
         alert('Erro ao cadastrar participante.');
+        addBtn.disabled = false;
+        addBtn.textContent = 'Cadastrar participante';
     } else {
-        input.value = '';
         modalParticipante.classList.add('hidden');
+        loadData();
+    }
+});
+
+btnSaveNewPhoto.addEventListener('click', async () => {
+    if (!updatePhotoInput.files || !updatePhotoInput.files[0] || !state.editingParticipant) return;
+
+    btnSaveNewPhoto.disabled = true;
+    btnSaveNewPhoto.textContent = 'Atualizando...';
+
+    const file = updatePhotoInput.files[0];
+    const fileExt = file.name.split('.').pop();
+    const fileName = `${state.editingParticipant.id}_${Date.now()}.${fileExt}`;
+
+    const { error: uploadError } = await supabaseClient.storage
+        .from('fotos')
+        .upload(fileName, file);
+
+    if (uploadError) {
+        alert('Erro ao fazer upload da nova imagem.');
+        btnSaveNewPhoto.disabled = false;
+        btnSaveNewPhoto.textContent = 'Salvar nova foto';
+        return;
+    }
+
+    const { data } = supabaseClient.storage.from('fotos').getPublicUrl(fileName);
+    const novaFotoUrl = data.publicUrl;
+
+    const { error: dbError } = await supabaseClient
+        .from('participantes')
+        .update({ foto_url: novaFotoUrl })
+        .eq('id', state.editingParticipant.id);
+
+    if (dbError) {
+        alert('Erro ao vincular imagem ao participante.');
+        btnSaveNewPhoto.disabled = false;
+        btnSaveNewPhoto.textContent = 'Salvar nova foto';
+    } else {
+        modalViewPhoto.classList.add('hidden');
         loadData();
     }
 });

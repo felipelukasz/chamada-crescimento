@@ -66,7 +66,7 @@
                 <label class="checkbox-label">
                     <input type="checkbox" id="cancel-checkbox"> Cancelar encontro nesta data
                 </label>
-                <input type="text" id="cancel-reason" placeholder="Motivo (ex: Feriado de corpus christi)">
+                <input type="text" id="cancel-reason" placeholder="Motivo (ex: feriado)">
                 
                 <div class="modal-actions">
                     <button id="save-meeting-btn">Salvar status</button>
@@ -83,11 +83,36 @@
             
             <div class="form-group">
                 <input type="text" id="new-participant-name" placeholder="Nome completo">
-                <button id="btn-take-photo" disabled>Tirar foto (em breve)</button>
+                
+                <input type="file" id="photo-input" accept="image/*" class="hidden">
+                <button id="btn-take-photo" class="secondary">Selecionar ou tirar foto</button>
+                <span id="photo-status" class="photo-status-text hidden">Foto anexada com sucesso</span>
             </div>
             
             <div class="modal-actions">
-                <button id="add-btn">Cadastrar</button>
+                <button id="add-btn">Cadastrar participante</button>
+                <button class="secondary close-modal-btn">Cancelar</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-view-photo" class="modal hidden">
+        <div class="modal-content text-center">
+            <h3 id="view-photo-name">Nome do participante</h3>
+            
+            <div class="photo-container-large">
+                <img id="large-photo" class="large-avatar hidden" src="" alt="Foto do participante">
+                <div id="large-photo-placeholder" class="large-avatar-placeholder hidden"></div>
+            </div>
+            
+            <div class="form-group" id="edit-photo-group">
+                <input type="file" id="update-photo-input" accept="image/*" class="hidden">
+                <button id="btn-change-photo" class="secondary">Alterar foto</button>
+                <span id="update-photo-status" class="photo-status-text hidden">Nova foto selecionada</span>
+            </div>
+            
+            <div class="modal-actions">
+                <button id="btn-save-new-photo" class="hidden">Salvar nova foto</button>
                 <button class="secondary close-modal-btn">Fechar</button>
             </div>
         </div>

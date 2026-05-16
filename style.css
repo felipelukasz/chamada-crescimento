@@ -236,6 +236,44 @@ main {
     opacity: 0.6;
 }
 
+.participant-info {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    object-fit: cover;
+    background-color: #333;
+    border: 1px solid #555;
+}
+
+.avatar-placeholder {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background-color: #444;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #aaa;
+    font-size: 0.8rem;
+    font-weight: bold;
+    border: 1px solid #555;
+}
+
+.clickable {
+    cursor: pointer;
+    transition: opacity 0.2s;
+}
+
+.clickable:hover {
+    opacity: 0.8;
+}
+
 .status-btn {
     width: auto;
     padding: 0.5rem 1rem;
@@ -273,6 +311,10 @@ main {
     max-width: 500px;
     border: 1px solid #333;
     box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+}
+
+.text-center {
+    text-align: center;
 }
 
 .modal-content h3 {
@@ -316,4 +358,38 @@ main {
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
+}
+
+.photo-status-text {
+    font-size: 0.8rem;
+    color: #4caf50;
+    text-align: center;
+}
+
+.photo-container-large {
+    display: flex;
+    justify-content: center;
+    margin: 1.5rem 0;
+}
+
+.large-avatar {
+    width: 150px;
+    height: 150px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid #ffb74d;
+}
+
+.large-avatar-placeholder {
+    width: 150px;
+    height: 150px;
+    border-radius: 50%;
+    background-color: #444;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #aaa;
+    font-size: 3rem;
+    font-weight: bold;
+    border: 2px solid #555;
 }
