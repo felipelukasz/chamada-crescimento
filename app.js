@@ -25,6 +25,7 @@ const mainMeetingText = document.getElementById('main-meeting-text');
 
 const modalEncontros = document.getElementById('modal-encontros');
 const modalParticipante = document.getElementById('modal-participante');
+const modalOcultos = document.getElementById('modal-ocultos');
 const modalDateSelector = document.getElementById('modal-date-selector');
 const cancelCheckbox = document.getElementById('cancel-checkbox');
 const cancelReason = document.getElementById('cancel-reason');
@@ -42,25 +43,20 @@ const updatePhotoInput = document.getElementById('update-photo-input');
 const btnChangePhoto = document.getElementById('btn-change-photo');
 const updatePhotoStatus = document.getElementById('update-photo-status');
 const btnSaveNewPhoto = document.getElementById('btn-save-new-photo');
+const btnHideParticipant = document.getElementById('btn-hide-participant');
 const editPhotoGroup = document.getElementById('edit-photo-group');
+const participantHistoryList = document.getElementById('participant-history-list');
 
 document.getElementById('login-btn').addEventListener('click', () => {
     if (passwordInput.value === 'crescimentordl2627') {
         state.isAuthenticated = true;
-        authStatus.textContent = 'Modo edição liberado';
+        authStatus.textContent = 'Acesso liberado';
         authStatus.style.color = '#4caf50';
         adminBar.classList.remove('hidden');
         showApp();
     } else {
         alert('Senha incorreta.');
     }
-});
-
-document.getElementById('view-only-btn').addEventListener('click', () => {
-    state.isAuthenticated = false;
-    authStatus.textContent = 'Modo visualização (apenas leitura)';
-    adminBar.classList.add('hidden');
-    showApp();
 });
 
 document.getElementById('btn-open-encontros').addEventListener('click', () => {
@@ -77,11 +73,17 @@ document.getElementById('btn-open-participante').addEventListener('click', () =>
     modalParticipante.classList.remove('hidden');
 });
 
+document.getElementById('btn-open-ocultos').addEventListener('click', () => {
+    renderHiddenParticipants();
+    modalOcultos.classList.remove('hidden');
+});
+
 document.querySelectorAll('.close-modal-btn').forEach(btn => {
     btn.addEventListener('click', () => {
         modalEncontros.classList.add('hidden');
         modalParticipante.classList.add('hidden');
         modalViewPhoto.classList.add('hidden');
+        modalOcultos.classList.add('hidden');
         updatePhotoInput.value = '';
         updatePhotoStatus.classList.add('hidden');
         btnSaveNewPhoto.classList.add('hidden');
@@ -114,7 +116,7 @@ updatePhotoInput.addEventListener('change', () => {
     }
 });
 
-function openPhotoModal(participant) {
+async function openPhotoModal(participant) {
     state.editingParticipant = participant;
     viewPhotoName.textContent = participant.nome;
     
@@ -130,8 +132,10 @@ function openPhotoModal(participant) {
 
     if (state.isAuthenticated) {
         editPhotoGroup.classList.remove('hidden');
+        btnHideParticipant.classList.remove('hidden');
     } else {
         editPhotoGroup.classList.add('hidden');
+        btnHideParticipant.classList.add('hidden');
     }
 
     updatePhotoInput.value = '';
@@ -140,8 +144,78 @@ function openPhotoModal(participant) {
     btnSaveNewPhoto.disabled = false;
     btnSaveNewPhoto.textContent = 'Salvar nova foto';
 
+    participantHistoryList.innerHTML = '<p class="loading-text">Carregando histórico...</p>';
     modalViewPhoto.classList.remove('hidden');
+
+    const { data: allEncounters } = await supabaseClient.from('encontros').select('*');
+    const { data: histData, error } = await supabaseClient
+        .from('presencas')
+        .select('*')
+        .eq('participante_id', participant.id);
+
+    if (error) {
+        participantHistoryList.innerHTML = '<p class="loading-text">Erro ao carregar histórico.</p>';
+        return;
+    }
+
+    const today = new Date();
+    today.setHours(23, 59, 59, 999);
+    const pastSaturdays = getSaturdaysList().filter(d => d <= today).reverse();
+
+    participantHistoryList.innerHTML = '';
+    let hasValidMeetings = false;
+
+    pastSaturdays.forEach(dateObj => {
+        const dateString = formatDate(dateObj);
+        
+        const encounter = allEncounters?.find(e => e.data_sabado === dateString);
+        if (encounter && !encounter.teve_encontro) return;
+
+        hasValidMeetings = true;
+
+        const presence = histData?.find(p => p.data_sabado === dateString);
+        const isPresent = presence ? presence.presente : false;
+
+        const parts = dateString.split('-');
+        const dateFormatted = `${parts[2]}/${parts[1]}/${parts[0]}`;
+
+        const div = document.createElement('div');
+        div.className = 'history-item';
+
+        const dateSpan = document.createElement('span');
+        dateSpan.textContent = dateFormatted;
+
+        const statusSpan = document.createElement('span');
+        statusSpan.textContent = isPresent ? 'Presente' : 'Ausente';
+        statusSpan.className = isPresent ? 'status-text-presente' : 'status-text-ausente';
+
+        div.appendChild(dateSpan);
+        div.appendChild(statusSpan);
+        participantHistoryList.appendChild(div);
+    });
+
+    if (!hasValidMeetings) {
+        participantHistoryList.innerHTML = '<p class="loading-text">Nenhum encontro realizado até o momento.</p>';
+    }
 }
+
+btnHideParticipant.addEventListener('click', async () => {
+    if (!state.editingParticipant) return;
+    
+    if (confirm('Deseja realmente ocultar este participante da chamada?')) {
+        const { error } = await supabaseClient
+            .from('participantes')
+            .update({ ativo: false })
+            .eq('id', state.editingParticipant.id);
+            
+        if (error) {
+            alert('Erro ao ocultar o participante.');
+        } else {
+            modalViewPhoto.classList.add('hidden');
+            loadData();
+        }
+    }
+});
 
 function showApp() {
     loginScreen.classList.add('hidden');
@@ -337,20 +411,21 @@ function renderParticipants() {
     const list = document.getElementById('participants-list');
     list.innerHTML = '';
 
+    const activeParticipants = state.participants.filter(p => p.ativo !== false);
     let presentCount = 0;
     const todayString = formatDate(new Date());
     const isToday = state.selectedDate === todayString;
     
     const canEdit = state.isAuthenticated && (isToday || modoTeste) && state.meetingInfo.teve_encontro;
 
-    if (state.participants.length === 0) {
-        list.innerHTML = '<p class="loading-text">Nenhum participante cadastrado.</p>';
+    if (activeParticipants.length === 0) {
+        list.innerHTML = '<p class="loading-text">Nenhum participante cadastrado ou ativo.</p>';
         document.getElementById('total-count').textContent = '0';
         document.getElementById('present-count').textContent = '0';
         return;
     }
 
-    state.participants.forEach(p => {
+    activeParticipants.forEach(p => {
         const presence = state.attendances.find(a => a.participante_id === p.id);
         const isPresent = presence ? presence.presente : false;
         if (isPresent) presentCount++;
@@ -391,8 +466,70 @@ function renderParticipants() {
         list.appendChild(card);
     });
 
-    document.getElementById('total-count').textContent = state.participants.length;
+    document.getElementById('total-count').textContent = activeParticipants.length;
     document.getElementById('present-count').textContent = presentCount;
+}
+
+function renderHiddenParticipants() {
+    const hiddenList = document.getElementById('hidden-participants-list');
+    hiddenList.innerHTML = '';
+    
+    const hiddenParticipants = state.participants.filter(p => p.ativo === false);
+    
+    if (hiddenParticipants.length === 0) {
+        hiddenList.innerHTML = '<p class="loading-text">Nenhum participante oculto.</p>';
+        return;
+    }
+    
+    hiddenParticipants.forEach(p => {
+        const card = document.createElement('div');
+        card.className = 'participant-card';
+        
+        const infoDiv = document.createElement('div');
+        infoDiv.className = 'participant-info';
+        
+        if (p.foto_url) {
+            const img = document.createElement('img');
+            img.src = p.foto_url;
+            img.className = 'avatar';
+            infoDiv.appendChild(img);
+        } else {
+            const placeholder = document.createElement('div');
+            placeholder.className = 'avatar-placeholder';
+            placeholder.textContent = p.nome.substring(0, 2).toUpperCase();
+            infoDiv.appendChild(placeholder);
+        }
+
+        const nameSpan = document.createElement('span');
+        nameSpan.textContent = p.nome;
+        infoDiv.appendChild(nameSpan);
+        
+        const restoreBtn = document.createElement('button');
+        restoreBtn.className = 'secondary small-btn';
+        restoreBtn.style.width = 'auto';
+        restoreBtn.style.padding = '0.5rem 1rem';
+        restoreBtn.textContent = 'Restaurar';
+        
+        restoreBtn.onclick = async () => {
+            const { error } = await supabaseClient
+                .from('participantes')
+                .update({ ativo: true })
+                .eq('id', p.id);
+                
+            if (error) {
+                alert('Erro ao restaurar o participante.');
+            } else {
+                const index = state.participants.findIndex(part => part.id === p.id);
+                if (index !== -1) state.participants[index].ativo = true;
+                renderHiddenParticipants();
+                renderParticipants();
+            }
+        };
+
+        card.appendChild(infoDiv);
+        card.appendChild(restoreBtn);
+        hiddenList.appendChild(card);
+    });
 }
 
 async function togglePresence(participanteId, currentStatus, presenceId) {
@@ -475,7 +612,7 @@ addBtn.addEventListener('click', async () => {
 
     const { error } = await supabaseClient
         .from('participantes')
-        .insert({ nome, foto_url });
+        .insert({ nome, foto_url, ativo: true });
 
     if (error) {
         alert('Erro ao cadastrar participante.');
